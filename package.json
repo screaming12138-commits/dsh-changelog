@@ -1,8 +1,21 @@
 {
   "name": "dsh-changelog",
   "version": "1.1.0",
-  "private": true,
   "description": "DSH 更新日志面板：显示客户端版本的更新内容，可切换 npm 仓库与 GitHub Releases 两个渠道。",
+  "homepage": "https://github.com/screaming12138-commits/dsh-changelog#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/screaming12138-commits/dsh-changelog.git"
+  },
+  "bugs": {
+    "url": "https://github.com/screaming12138-commits/dsh-changelog/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "changelog"
+  ],
   "type": "module",
   "main": "index.js",
   "exports": {

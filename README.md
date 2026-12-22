@@ -2,6 +2,40 @@
 
 DeepSeek Harness 插件：在左侧栏加一个「更新日志」入口，打开后显示 dsh 客户端版本的变更内容，并可从下拉框切换查看任意历史版本。
 
+## 安装
+
+需要一个带**插件**页的 DSH 版本，并且本机能访问 npm registry。
+
+### 从 npm 安装（推荐）
+
+在 DSH 的**插件**页点击**添加插件**，输入包名：
+
+```text
+dsh-changelog
+```
+
+点击**安装**，完成后点**立即启用**，左侧栏出现「更新日志」图标即安装成功（界面没刷新时重启一次 DSH）。
+
+命令行安装（把 `<profile>` 换成目标 profile 名）：
+
+```sh
+dsh plugin --profile <profile> add dsh-changelog
+dsh --profile <profile>
+```
+
+卸载：`dsh plugin --profile <profile> remove dsh-changelog`。
+
+### 从 GitHub 安装（备用）
+
+不经过 npm 也可以直接装 GitHub 仓库：
+
+```sh
+dsh plugin --profile <profile> add github:screaming12138-commits/dsh-changelog
+```
+
+在插件页的**添加插件**里填 `github:screaming12138-commits/dsh-changelog` 效果相同。Git 安装没有自动版本更新，升级时需要重新安装。
+
+
 面板右上角可切换**更新渠道**，两个渠道完全独立：
 
 | 渠道 | 版本列表 | 变更正文 |
