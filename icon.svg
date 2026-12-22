@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Changelog">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#4D6BFE"/>
+  <path d="M44 32h30l16 16v48a4 4 0 0 1-4 4H44a4 4 0 0 1-4-4V36a4 4 0 0 1 4-4Z"
+        fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M72 33v16h16" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M54 66h28M54 80h20" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+</svg>

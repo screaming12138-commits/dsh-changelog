@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Changelog",
+    "description": "A changelog panel in the left sidebar: it shows what changed in the running dsh client version, with npm and GitHub Releases as selectable channels.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}

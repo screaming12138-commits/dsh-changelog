@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "更新日志",
+    "description": "在左侧栏打开更新日志面板：显示 dsh 客户端版本的变更内容，可切换 npm 仓库与 GitHub Releases 两个渠道。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
