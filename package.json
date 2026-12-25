@@ -1,6 +1,6 @@
 {
   "name": "dsh-changelog",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "DSH 更新日志面板：显示客户端版本的更新内容，可切换 npm 仓库与 GitHub Releases 两个渠道。",
   "homepage": "https://github.com/screaming12138-commits/dsh-changelog#readme",
   "repository": {
@@ -16,6 +16,9 @@
     "dsh-plugin",
     "changelog"
   ],
+  "engines": {
+    "dsh": ">=0.2.3"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -32,7 +35,8 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
@@ -43,13 +47,6 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale"
       ]
-    },
-    "compatibility": {
-      "dshReleases": {
-        "0.2.0-rc.2+": "compatible",
-        "0.2.1-rc.2+": "compatible",
-        "0.2.2-rc.1+": "compatible"
-      }
     },
     "manifestVersion": 1
   }

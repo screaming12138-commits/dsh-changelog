@@ -55,7 +55,9 @@ Fetch order: `api.github.com` → mirror prefixes (`gh-proxy.com`, `ghfast.top`)
 
 ## Side effects
 
-- Registers two slots and one read-only GET route. It writes no files, changes no configuration and starts no timers.
+- Registers two slots and one read-only GET/HEAD route, `/dsh-changelog/data`; it writes no files, changes no configuration and starts no timers.
+- The route declares `auth: 'required'` explicitly, opting into DSH's native host route admission: the WebServer delegates the request to Connection through `webserver/authorize` to check origin and credentials, and only requests holding an admitted Peer are dispatched to the resource; unauthenticated requests are refused by the host with 401/403/503.
+- `engines.dsh` is `>=0.2.3`: WebServers older than DSH 0.2.3 do not know the route's `auth` field and ignore it, so those older hosts refuse to install or activate 1.1.2 and later.
 - Network traffic goes only to public read-only endpoints: the npm registry, unpkg, jsdelivr, and `api.github.com` / `github.com` (including the `gh-proxy.com` and `ghfast.top` mirror prefixes).
 
 ## Implementation constraints (read before editing)

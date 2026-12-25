@@ -4,7 +4,7 @@ DeepSeek Harness 插件：在左侧栏加一个「更新日志」入口，打开
 
 ## 安装
 
-需要一个带**插件**页的 DSH 版本，并且本机能访问 npm registry。
+需要带**插件**页、版本 **>=0.2.3** 的 DSH，并且本机能访问 npm registry。1.1.2 起路由接入宿主准入并声明了 `engines.dsh`，更旧的 DSH 会被拒绝安装/激活（仍可继续使用 1.1.0）。
 
 ### 从 npm 安装（推荐）
 
@@ -50,6 +50,16 @@ dsh plugin --profile <profile> add github:screaming12138-commits/dsh-changelog
 
 详细说明见 [docs/DETAIL.zh.md](docs/DETAIL.zh.md) / [docs/DETAIL.en.md](docs/DETAIL.en.md)。
 
+## 更新日志
+
+完整记录见 [CHANGELOG.md](CHANGELOG.md)，各版本的发布说明见 [GitHub Releases](https://github.com/screaming12138-commits/dsh-changelog/releases)。
+
+### 1.1.2
+
+- **路由接入 DSH 宿主准入**：`/dsh-changelog/data` 显式声明 `auth: 'required'`，由 DSH WebServer 通过 `webserver/authorize` 交 Connection 校验来源与凭据，只有已认证的 Peer 才能取到数据。
+- **要求 DSH `>=0.2.3`**：`package.json` 新增 `engines.dsh: ">=0.2.3"`，移除过时的旧兼容表。会忽略路由 `auth` 的旧版宿主（≤0.2.2）不再允许安装本版本。
+- 面板界面、数据来源与缓存行为与 1.1.0 相同。
+
 ## 结构
 
 | 文件 | 作用 |
@@ -59,3 +69,4 @@ dsh plugin --profile <profile> add github:screaming12138-commits/dsh-changelog
 | `cordis.patch.yml` | bundle patch 层，插入本包的 host 插件行 |
 | `locale/{zh,en}.json` | 插件显示元数据（标题、描述、详情页） |
 | `icon.svg` | 插件图标 |
+| `CHANGELOG.md` | 版本更新日志 |

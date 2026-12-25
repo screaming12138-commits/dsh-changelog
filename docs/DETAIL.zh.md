@@ -55,7 +55,9 @@
 
 ## 权限与副作用
 
-- 只注册两个 Slot 和一条只读 GET 路由；不写文件、不改配置、不起定时器。
+- 只注册两个 Slot 和一条只读 GET/HEAD 路由 `/dsh-changelog/data`；不写文件、不改配置、不起定时器。
+- 路由显式声明 `auth: 'required'`，接入 DSH 宿主的原生路由准入：WebServer 经 `webserver/authorize` 交给 Connection 校验来源与凭据，只有拿到已认证 Peer 的请求才会分发到 resource；未认证请求由宿主返回 401/403/503。
+- `engines.dsh` 为 `>=0.2.3`：DSH 0.2.2 及更早的 WebServer 不认识路由的 `auth` 字段，会直接忽略它，因此这些旧宿主会拒绝安装/激活 1.1.2 及更高版本。
 - 网络请求只发往公开只读端点：npm registry、unpkg、jsdelivr，以及 `api.github.com` / `github.com`（含 `gh-proxy.com`、`ghfast.top` 镜像前缀）。
 
 ## 实现约束（改这个插件前先读）

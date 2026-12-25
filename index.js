@@ -759,6 +759,11 @@ export function apply(ctx) {
     ctx.webServer.register({
       kind: 'exact',
       path: '/dsh-changelog/data',
+      // Host route admission: DSH WebServer resolves `auth` and admits the request
+      // through `webserver/authorize` (Connection checks origin and credentials).
+      // Only an authenticated Peer reaches this resource. `engines.dsh` (>=0.2.3)
+      // keeps this version off older hosts whose WebServer ignores `auth`.
+      auth: 'required',
       resource: async request => {
         const url = new URL(request.url, 'http://dsh.internal')
         const channel = url.searchParams.get('channel') === 'npm' ? 'npm' : 'github'
