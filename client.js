@@ -53,7 +53,8 @@
         viewing: '查看版本',
         published: '发布时间',
         updateChannel: '更新渠道',
-        source: '渠道',
+        source: '数据源',
+        sourceTitle: '日志数据源',
         channelNpm: 'npm 仓库',
         channelGithub: 'GitHub Releases',
         sourceVia: '数据来源',
@@ -88,6 +89,30 @@
         warnings: '附加信息',
         releases: '个版本',
         ofTotal: '共 {n} 个版本',
+        dshUpdate: 'DSH 更新',
+        channelStable: '正式版',
+        channelDevelop: '开发版',
+        channelNightly: '每日构建',
+        channelMissing: '不可用',
+        channelLoading: '正在读取更新渠道…',
+        channelWebOnly: '仅桌面客户端可修改',
+        channelSwitching: '正在切换…',
+        channelSwitched: '更新渠道已切换为{v}',
+        channelSaveFailed: '保存失败',
+        channelUncertain: '设置保存异常',
+        channelFormat: '保存失败，配置文件格式有误',
+        channelPermission: '保存失败，没有写入权限',
+        channelApplyError: '设置保存异常',
+        channelConfigError: '配置文件异常，更新已暂停',
+        channelReadError: '无法读取更新渠道状态，请重启应用。',
+        channelApplyFailed: '未能应用更新配置，请到桌面更新入口查看原因。',
+        updateChecking: '正在检查新版本…',
+        updateNew: '发现新版本 {v}',
+        updateDetail: '当前 {current} · {channel}最新版 {latest}',
+        updateUpToDate: '当前 {current} 已是{channel}最新版',
+        updateAhead: '当前 {current} 高于{channel}最新版 {latest}',
+        updateUnknown: '暂无法确认{channel}渠道的最新版本',
+        updateUnknownChannel: '暂无法确认最新版本',
         steps: '变更',
       }
 
@@ -176,6 +201,22 @@
 .dc-tag-next{color:var(--dsw-alias-state-warn-primary);
   background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 14%,transparent);
   border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 34%,transparent)}
+
+.dc-updatebar{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap;
+  border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);
+  padding:10px 14px;margin-bottom:14px}
+.dc-updatebar-hasnew{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l1));
+  background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,var(--dsw-alias-bg-layer-1))}
+.dc-updatebar-main{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-width:0}
+.dc-updatebar-label{flex:none;font-size:11px;letter-spacing:.3px;color:var(--dsw-alias-label-secondary)}
+.dc-updatebar-new{font-size:13px;font-weight:650;color:var(--dsw-alias-brand-primary);font-variant-numeric:tabular-nums}
+.dc-updatebar-note{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.dc-updatebar-ok{font-size:12px;line-height:1.5;color:var(--dsw-alias-state-success-primary)}
+.dc-updatebar-error{font-size:12px;line-height:1.5;color:var(--dsw-alias-state-error-primary)}
+.dc-updatebar-channel{flex:none}
+.dc-updatebar-channel-static{display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap}
+.dc-updatebar-channel-value{color:var(--dsw-alias-label-primary);font-weight:600}
+
 
 .dc-meta{display:flex;flex-wrap:wrap;gap:6px 26px;margin:14px 0 0}
 .dc-meta-item{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -482,6 +523,90 @@
         return mine !== '' && mine === bareVersion(right)
       }
 
+      /** Desktop update channels and their Chinese labels. */
+      const UPDATE_CHANNEL_IDS = ['stable', 'develop', 'nightly']
+      const channelLabelOf = id =>
+        id === 'stable' ? T.channelStable : id === 'develop' ? T.channelDevelop : id === 'nightly' ? T.channelNightly : ''
+
+      /** Human text for one failed or rejected channel change reason. */
+      const channelFailureText = reason =>
+        reason === 'format'
+          ? T.channelFormat
+          : reason === 'permission'
+            ? T.channelPermission
+            : reason === 'apply'
+              ? T.channelApplyError
+              : reason === 'uncertain'
+                ? T.channelUncertain
+                : T.channelSaveFailed
+
+      /** Desktop preload bridge for the General Settings update channel; absent outside Desktop main frames. */
+      const desktopChannelBridge = () => {
+        try {
+          const carrier = globalThis.dshDesktop
+          const updates = carrier && carrier.protocolVersion === 1 ? carrier.updates : undefined
+          const channels = updates ? updates.channels : undefined
+          if (
+            channels &&
+            typeof channels.get === 'function' &&
+            typeof channels.set === 'function' &&
+            typeof channels.subscribe === 'function'
+          ) {
+            return channels
+          }
+        } catch (_error) {
+          /* A restricted frame may deny the carrier property. */
+        }
+        return null
+      }
+
+      /** Observe the shell-owned update channel; the actual setting lives in Electron, not Host settings. */
+      function useDesktopChannel() {
+        const bridge = React.useMemo(desktopChannelBridge, [])
+        const [snapshot, setSnapshot] = React.useState({
+          phase: bridge === null ? 'unavailable' : 'loading',
+          state: null,
+          failed: false,
+        })
+        React.useEffect(() => {
+          if (bridge === null) return undefined
+          let live = true
+          let revision = 0
+          let unsubscribe = () => {}
+          const receive = state => {
+            if (!live) return
+            revision += 1
+            setSnapshot({ phase: 'ready', state, failed: false })
+          }
+          try {
+            const stop = bridge.subscribe(receive)
+            if (typeof stop === 'function') unsubscribe = stop
+          } catch (_error) {
+            setSnapshot({ phase: 'error', state: null, failed: true })
+            return undefined
+          }
+          Promise.resolve()
+            .then(() => bridge.get())
+            .then(state => {
+              if (!live || revision > 0) return
+              setSnapshot({ phase: 'ready', state, failed: false })
+            })
+            .catch(() => {
+              if (live && revision === 0) setSnapshot({ phase: 'error', state: null, failed: true })
+            })
+          return () => {
+            live = false
+            try {
+              unsubscribe()
+            } catch (_error) {
+              /* Already detached. */
+            }
+          }
+        }, [bridge])
+        return { bridge, snapshot }
+      }
+
+
       /**
        * Grouped GitHub notes reduced to ChangeList rows: Chinese first, the English
        * original keeps the hover title and joins the search haystack.
@@ -690,6 +815,9 @@
         const { state, retry } = useChangelog(channel)
         const [pick, setPick] = React.useState('')
         const [query, setQuery] = React.useState('')
+        const { bridge: channelBridge, snapshot: channelSnapshot } = useDesktopChannel()
+        const [pendingChannel, setPendingChannel] = React.useState(null)
+        const [channelNotice, setChannelNotice] = React.useState(null)
 
         /* The two channels carry different version lists, so a switch drops the pick. */
         const switchChannel = next => {
@@ -728,7 +856,7 @@
               { className: 'dc-head-actions' },
               h(
                 'label',
-                { className: 'dc-field dc-field-inline', title: T.updateChannel },
+                { className: 'dc-field dc-field-inline', title: T.sourceTitle },
                 h('span', { className: 'dc-field-key' }, T.source),
                 h(
                   'select',
@@ -745,6 +873,241 @@
             ),
           )
 
+        const readyData = state.phase === 'ready' ? state.data || {} : null
+        const installed = readyData && readyData.current ? readyData.current : {}
+        const bridgeState = channelSnapshot.state
+        const manifestChannel =
+          typeof installed.channel === 'string' && UPDATE_CHANNEL_IDS.indexOf(installed.channel) >= 0
+            ? installed.channel
+            : null
+        const currentChannel =
+          channelBridge !== null
+            ? bridgeState && UPDATE_CHANNEL_IDS.indexOf(bridgeState.channel) >= 0
+              ? bridgeState.channel
+              : null
+            : manifestChannel
+        const currentChannelLabel = currentChannel === null ? '' : channelLabelOf(currentChannel)
+        const channelBusy =
+          pendingChannel !== null ||
+          (bridgeState !== undefined && bridgeState !== null && bridgeState.changing === true)
+        const updateInfo =
+          readyData && currentChannel !== null && readyData.updates && readyData.updates.channels
+            ? readyData.updates.channels[currentChannel]
+            : null
+
+        const noticeMatchOf = state =>
+          state
+            ? {
+                channel: state.channel,
+                unlocked: state.unlocked === true,
+                error: state.error === undefined ? null : state.error,
+              }
+            : null
+
+        const changeUpdateChannel = next => {
+          if (channelBridge === null || channelBusy || UPDATE_CHANNEL_IDS.indexOf(next) < 0) return
+          if (
+            bridgeState !== undefined &&
+            bridgeState !== null &&
+            bridgeState.channel === next &&
+            bridgeState.error === undefined &&
+            bridgeState.changing !== true
+          ) {
+            return
+          }
+          setPendingChannel(next)
+          setChannelNotice(null)
+          Promise.resolve()
+            .then(() => channelBridge.set(next))
+            .then(
+              result => {
+                setPendingChannel(null)
+                const kind = result && result.kind
+                if (kind === 'applied') {
+                  setChannelNotice({
+                    tone: 'ok',
+                    text: fmt(T.channelSwitched, { v: channelLabelOf(next) }),
+                    match: noticeMatchOf(result && result.state) || noticeMatchOf(bridgeState),
+                  })
+                } else if (kind !== 'unchanged') {
+                  const reason = result && result.kind === 'failed' ? result.reason : 'save'
+                  setChannelNotice({
+                    tone: 'error',
+                    text: channelFailureText(reason),
+                    match: noticeMatchOf(result && result.state) || noticeMatchOf(bridgeState),
+                  })
+                }
+              },
+              () => {
+                setPendingChannel(null)
+                setChannelNotice({
+                  tone: 'error',
+                  text: T.channelUncertain,
+                  match: noticeMatchOf(bridgeState),
+                })
+              },
+            )
+        }
+
+        let updateSummary = null
+        if (state.phase !== 'ready' || readyData === null) {
+          updateSummary = h('span', { className: 'dc-updatebar-note' }, T.updateChecking)
+        } else if (
+          typeof installed.version !== 'string' ||
+          installed.version === '' ||
+          currentChannel === null ||
+          updateInfo === undefined ||
+          updateInfo === null ||
+          typeof updateInfo.version !== 'string'
+        ) {
+          updateSummary = h(
+            'span',
+            { className: 'dc-updatebar-note' },
+            currentChannelLabel === ''
+              ? channelSnapshot.phase === 'loading'
+                ? T.channelLoading
+                : T.updateUnknownChannel
+              : fmt(T.updateUnknown, { channel: currentChannelLabel }),
+          )
+        } else if (updateInfo.newer === true) {
+          updateSummary = h(
+            React.Fragment,
+            null,
+            h('span', { className: 'dc-updatebar-new', role: 'status' }, fmt(T.updateNew, { v: updateInfo.version })),
+            h(
+              'span',
+              { className: 'dc-updatebar-note' },
+              fmt(T.updateDetail, {
+                current: installed.version,
+                channel: currentChannelLabel,
+                latest: updateInfo.version,
+              }),
+            ),
+          )
+        } else if (updateInfo.upToDate === true) {
+          updateSummary = h(
+            'span',
+            { className: 'dc-updatebar-note' },
+            fmt(T.updateUpToDate, { current: installed.version, channel: currentChannelLabel }),
+          )
+        } else {
+          updateSummary = h(
+            'span',
+            { className: 'dc-updatebar-note' },
+            fmt(T.updateAhead, {
+              current: installed.version,
+              channel: currentChannelLabel,
+              latest: updateInfo.version,
+            }),
+          )
+        }
+
+        const noticeMatches =
+          channelNotice !== null &&
+          channelNotice.match !== null &&
+          channelNotice.match !== undefined &&
+          bridgeState !== undefined &&
+          bridgeState !== null &&
+          bridgeState.changing !== true &&
+          channelNotice.match.channel === bridgeState.channel &&
+          channelNotice.match.unlocked === (bridgeState.unlocked === true) &&
+          channelNotice.match.error === (bridgeState.error === undefined ? null : bridgeState.error)
+        const channelFeedback = noticeMatches
+          ? h(
+              'span',
+              {
+                className: channelNotice.tone === 'error' ? 'dc-updatebar-error' : 'dc-updatebar-ok',
+                role: 'status',
+              },
+              channelNotice.text,
+            )
+          : channelSnapshot.failed
+            ? h('span', { className: 'dc-updatebar-error', role: 'alert' }, T.channelReadError)
+            : bridgeState !== undefined && bridgeState !== null && bridgeState.error !== undefined
+              ? h(
+                  'span',
+                  { className: 'dc-updatebar-error', role: 'alert' },
+                  bridgeState.error === 'format' ? T.channelConfigError : T.channelApplyFailed,
+                )
+              : null
+
+        let channelControl = null
+        if (channelBridge === null) {
+          channelControl = h(
+            'div',
+            { className: 'dc-updatebar-channel-static' },
+            h('span', { className: 'dc-field-key' }, T.updateChannel),
+            h(
+              'span',
+              { className: 'dc-updatebar-channel-value' },
+              currentChannelLabel === '' ? T.channelMissing : currentChannelLabel,
+            ),
+            h('span', { className: 'dc-updatebar-note' }, '（' + T.channelWebOnly + '）'),
+          )
+        } else {
+          const choices = [
+            { id: 'stable', label: T.channelStable },
+            { id: 'develop', label: T.channelDevelop },
+          ]
+          if (bridgeState && (bridgeState.unlocked === true || bridgeState.channel === 'nightly')) {
+            choices.push({ id: 'nightly', label: T.channelNightly })
+          }
+          const shown =
+            pendingChannel !== null ? pendingChannel : bridgeState && bridgeState.channel ? bridgeState.channel : ''
+          const known = choices.some(choice => choice.id === shown)
+          const placeholder =
+            shown === ''
+              ? channelSnapshot.phase === 'loading'
+                ? T.channelLoading
+                : T.channelMissing
+              : T.channelMissing
+          channelControl = h(
+            'label',
+            { className: 'dc-field dc-field-inline dc-updatebar-channel' },
+            h('span', { className: 'dc-field-key' }, T.updateChannel),
+            h(
+              'select',
+              {
+                className: 'dc-select',
+                value: shown,
+                disabled: channelBusy || bridgeState === undefined || bridgeState === null,
+                'aria-label': T.updateChannel,
+                'aria-busy': channelBusy,
+                onChange: event => changeUpdateChannel(event.target.value),
+              },
+              known
+                ? null
+                : h(
+                    'option',
+                    { value: shown, disabled: true },
+                    pendingChannel !== null ? T.channelSwitching : placeholder,
+                  ),
+              choices.map(choice => h('option', { key: choice.id, value: choice.id }, choice.label)),
+            ),
+          )
+        }
+
+        const hasNewVersion =
+          readyData !== null && updateInfo !== undefined && updateInfo !== null && updateInfo.newer === true
+        const updateBar = h(
+          'div',
+          {
+            className: 'dc-updatebar' + (hasNewVersion ? ' dc-updatebar-hasnew' : ''),
+            role: 'group',
+            'aria-label': T.dshUpdate,
+          },
+          h(
+            'div',
+            { className: 'dc-updatebar-main' },
+            h('span', { className: 'dc-updatebar-label' }, T.dshUpdate),
+            updateSummary,
+            channelFeedback,
+          ),
+          channelControl,
+        )
+        const pageHeader = extra => h(React.Fragment, null, head(extra), updateBar)
+
+
         if (state.phase === 'failed') {
           return h(
             'div',
@@ -752,7 +1115,7 @@
             h(
               'div',
               { className: 'dc-shell' },
-              head(refreshButton),
+              pageHeader(refreshButton),
               h(Failure, { title: T.title, error: state.error, onRetry: retry }),
             ),
           )
@@ -765,7 +1128,7 @@
             h(
               'div',
               { className: 'dc-shell' },
-              head(refreshButton),
+              pageHeader(refreshButton),
               h('span', { style: { display: 'none' } }, T.loading),
               h(Skeleton),
             ),
@@ -783,7 +1146,7 @@
             setPick,
             query,
             setQuery,
-            header: head(refreshButton),
+            header: pageHeader(refreshButton),
           })
         }
 
@@ -807,7 +1170,6 @@
         if (release !== null && release.publishedAt) {
           meta.push([T.published, stamp(release.publishedAt), false])
         }
-        if (current.channel) meta.push([T.updateChannel, String(current.channel), true])
         if (current.commit) meta.push([T.build, shortCommit(current.commit), false])
         if (data.generatedAt) meta.push([T.fetched, stamp(data.generatedAt), false])
 
@@ -827,7 +1189,7 @@
           h(
             'div',
             { className: 'dc-shell' },
-            head(refreshButton),
+            pageHeader(refreshButton),
 
             h(
               'div',

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Changelog",
-    "description": "A changelog panel in the left sidebar: it shows what changed in the running dsh client version, with npm and GitHub Releases as selectable channels.",
+    "description": "A changelog panel in the left sidebar: it shows what changed in the running dsh client version, lets you pick npm or GitHub Releases as the log data source, shows the active DSH update channel with a new-version notice, and switches the channel in Desktop.",
     "detail": "docs/DETAIL.en.md"
   }
 }

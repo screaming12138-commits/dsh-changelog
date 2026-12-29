@@ -86,6 +86,15 @@ const ATOM_HEADERS = {
   'user-agent': 'dsh-changelog',
 }
 
+/** Desktop update channels exposed by the packaged desktop updater feed. */
+const DESKTOP_UPDATE_CHANNELS = ['stable', 'develop', 'nightly']
+
+const UPDATE_FEED_HEADERS = {
+  accept: 'text/yaml, text/plain;q=0.9, */*;q=0.5',
+  'user-agent': 'dsh-changelog',
+}
+
+
 /** Cache lifetime for the assembled payload. */
 const CACHE_TTL_MS = 5 * 60 * 1000
 
@@ -105,6 +114,8 @@ async function fetchFirstText(candidates, options = {}) {
     options.headers === undefined
       ? { accept: 'text/plain, application/json;q=0.9, */*;q=0.5' }
       : options.headers
+  const timeoutMs =
+    typeof options.timeoutMs === 'number' && options.timeoutMs > 0 ? options.timeoutMs : FETCH_TIMEOUT_MS
   /* Mirrors answer 403 when they throttle, so one polite retry is worth the wait. */
   const retryable = status => status === 403 || status === 408 || status === 429 || status >= 500
   for (const url of candidates) {
@@ -112,7 +123,7 @@ async function fetchFirstText(candidates, options = {}) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const response = await fetch(url, {
-          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
           headers,
         })
         if (response.ok) return { text: await response.text(), url }
@@ -269,6 +280,125 @@ function readCurrent() {
   warnings.push(`current: ${failures.join(' | ')}`)
   return { version: null, channel: null, commit: null, source: 'unknown', warnings }
 }
+
+/** Parse a SemVer version into its numeric core and prerelease identifiers; null when malformed. */
+function parseSemver(value) {
+  if (typeof value !== 'string') return null
+  const match =
+    /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
+      value.trim(),
+    )
+  if (match === null) return null
+  return {
+    core: [Number(match[1]), Number(match[2]), Number(match[3])],
+    prerelease: match[4] === undefined ? [] : match[4].split('.'),
+  }
+}
+
+/**
+ * Compare two SemVer strings by precedence (build metadata is ignored).
+ * @returns -1 when left is older, 0 when equal, 1 when left is newer, or null when either side is not SemVer.
+ */
+function compareVersions(left, right) {
+  const a = parseSemver(left)
+  const b = parseSemver(right)
+  if (a === null || b === null) return null
+  for (let index = 0; index < 3; index += 1) {
+    if (a.core[index] !== b.core[index]) return a.core[index] < b.core[index] ? -1 : 1
+  }
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0
+  if (a.prerelease.length === 0) return 1
+  if (b.prerelease.length === 0) return -1
+  const length = Math.max(a.prerelease.length, b.prerelease.length)
+  for (let index = 0; index < length; index += 1) {
+    const x = a.prerelease[index]
+    const y = b.prerelease[index]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    if (x === y) continue
+    const xNumeric = /^\d+$/.test(x)
+    const yNumeric = /^\d+$/.test(y)
+    if (xNumeric && yNumeric) {
+      const nx = Number(x)
+      const ny = Number(y)
+      if (nx !== ny) return nx < ny ? -1 : 1
+      continue
+    }
+    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1
+    return x < y ? -1 : 1
+  }
+  return 0
+}
+
+/** Extract the feed base URL from the packaged desktop `app-update.yml`; null when absent or not HTTP(S). */
+function parseUpdateFeedBase(text) {
+  if (typeof text !== 'string') return null
+  const match = /^url:\s*['"]?([^'"\s#]+)['"]?\s*(?:#.*)?$/m.exec(text)
+  if (match === null) return null
+  const url = match[1].trim()
+  if (!/^https?:\/\//i.test(url)) return null
+  return url.endsWith('/') ? url : url + '/'
+}
+
+/** Candidate desktop resources directories that may carry `app-update.yml`. */
+function readUpdateFeedBase() {
+  for (const root of resourcesRoots()) {
+    try {
+      const base = parseUpdateFeedBase(readFileSync(path.join(root, 'app-update.yml'), 'utf8'))
+      if (base !== null) return base
+    } catch {
+      /* Try the next candidate resources directory. */
+    }
+  }
+  return null
+}
+
+/** Read the version and publish time from one electron-updater channel feed. */
+function parseUpdateFeed(text) {
+  if (typeof text !== 'string') return null
+  const version = /^version:\s*['"]?([^'"\s#]+)['"]?\s*(?:#.*)?$/m.exec(text)
+  if (version === null) return null
+  const date = /^releaseDate:\s*['"]?([^'"\s#]+)['"]?\s*(?:#.*)?$/m.exec(text)
+  return { version: version[1], publishedAt: date === null ? null : date[1] }
+}
+
+/**
+ * Read the packaged Desktop updater feeds for every update channel and compare each
+ * latest version with the running DSH version. The actual channel is a Desktop
+ * setting known to the renderer, so all three are reported and the browser half picks one.
+ */
+async function collectDesktopUpdates(current, payload, warnings) {
+  const base = readUpdateFeedBase()
+  const version = typeof current?.version === 'string' && current.version !== '' ? current.version : null
+  const channels = {}
+  for (const id of DESKTOP_UPDATE_CHANNELS) channels[id] = null
+  if (base !== null) {
+    await Promise.all(
+      DESKTOP_UPDATE_CHANNELS.map(async id => {
+        const url = new URL(`${id}.yml`, base).toString()
+        try {
+          const raw = await fetchFirstText([url], { headers: UPDATE_FEED_HEADERS, timeoutMs: 10_000 })
+          const feed = parseUpdateFeed(raw.text)
+          if (feed === null) throw new Error('the feed has no version')
+          const order = version === null ? null : compareVersions(version, feed.version)
+          channels[id] = {
+            version: feed.version,
+            publishedAt: feed.publishedAt,
+            sourceUrl: raw.url,
+            newer: order === -1,
+            upToDate: order === 0,
+          }
+        } catch (error) {
+          channels[id] = null
+          warnings.push(`desktop update feed ${id}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }),
+    )
+  }
+  payload.updates = { feedBase: base, channels }
+  return payload
+}
+
 
 /** Split one markdown table row into trimmed cells, honouring `\|` escapes. */
 function splitRow(line) {
@@ -709,9 +839,13 @@ async function collect({ force, channel }) {
     guide: null,
     github: null,
     warnings,
+    updates: { feedBase: null, channels: {} },
   }
 
-  return id === 'github' ? collectGithub(payload, warnings) : collectNpm(current, payload, warnings)
+  const notes =
+    id === 'github' ? collectGithub(payload, warnings) : collectNpm(current, payload, warnings)
+  await Promise.all([notes, collectDesktopUpdates(current, payload, warnings)])
+  return payload
 }
 
 /** Web-standard JSON response used by both routes. */
@@ -726,7 +860,19 @@ function json(body, status = 200) {
 }
 
 /** Exported for verification harnesses; the plugin itself only uses `apply`. */
-export { collect, parseGuide, parseReleaseBody, readAtomReleases, readCurrent, readGithubReleases, readReleases }
+export {
+  collect,
+  collectDesktopUpdates,
+  compareVersions,
+  parseGuide,
+  parseReleaseBody,
+  parseUpdateFeed,
+  parseUpdateFeedBase,
+  readAtomReleases,
+  readCurrent,
+  readGithubReleases,
+  readReleases,
+}
 
 /**
  * Host plugin entry: register the read-only data route and own its lifetime
